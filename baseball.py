@@ -5,8 +5,8 @@ from math import sin, cos, pi
 
 # 초기 조건 구현
 # 야구공 물리 상수
-BASS_MASS = 0.145
-BASS_RADIUS = 0.037
+BALL_MASS = 0.145
+BALL_RADIUS = 0.037
 GRAVITY = -9.81
 
 # 초기 투수 요건
@@ -74,22 +74,37 @@ def flat_ground(x,y):
 # 초기 속도와 중력만 사용한 원본 3D 궤적 계산
 # 특이사항: 셀 18은 speed 인자를 받지만 계산에 20을 고정해 사용하므로 셀 20 코드를 가져왔음
 # 현재 종료 조건은 지면에 닿는 시점이며 홈플레이트 도달 조건이 아님
-def trajectory3d(theta,phi,speed=20,height=0,dt=0.01,g=-9.81,elevation=flat_ground):
-    vx = speed * cos(pi * theta / 180) * cos(pi * phi / 180)
-    vy = speed * cos(pi * theta / 180) * sin(pi * phi / 180)
-    vz = speed * sin(pi * theta / 180)
-    t,x,y,z = 0, 0, 0, height
+def trajectory3d(theta, phi, speed=PITCH_SPEED, height = RELEASE_HEIGHT, dt=DT,
+                  g=GRAVITY, elevation=flat_ground, pitch_distance=PITCH_DISTANCE):
+    # 초기 속도 분해
+    vx = speed * cos(pi*theta/180)*cos(pi*phi/180)
+    vy = speed * cos(pi*theta/180)*sin(pi*phi/180)
+    vz = speed * sin(pi*theta/180)
+    # 초기 시간 및 위치
+    t, x, y, z = 0, 0, 0, height
+    # 시간별 궤적 저장 리스트
     ts, xs, ys, zs = [t], [x], [y], [z]
-    while z >= elevation(x,y):
-        t += dt
-        vz += g * dt
-        x += vx * dt
-        y += vy * dt
-        z += vz * dt
+    # 홈플레이트에 도달하거나 지면에 닿을 때 까지 반복
+    while x < pitch_distance and z > elevation(x,y):
+        # 홈플레이트 지나치지 X
+        remaining_time = (pitch_distance - x) / vx
+        step_dt = min(dt, remaining_time)
+        t+= step_dt
+        # 중력으로 인한 수직 속도 변화
+        vz += g * step_dt
+        # 위치 변화
+        if remaining_time <= dt:
+            x = pitch_distance
+        else:
+            x += vx * step_dt
+        y += vy * step_dt
+        z += vz * step_dt
+
         ts.append(t)
         xs.append(x)
         ys.append(y)
         zs.append(z)
+
     return ts, xs, ys, zs
 
 
@@ -116,6 +131,7 @@ def transform_pygame_coordinates (display, x, y):
 # LectureCode_03_IO Interfaces / 셀 3
 # FPS 제한은 LectureCode_02_2D Game & Graphics / 셀 7.
 if __name__ == "__main__":
+    # 이하 기존 코드 유지
     pygame.init()
 
     screen_width = 800
