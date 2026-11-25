@@ -1,176 +1,159 @@
-import pygame
-import time
-import random
-
-# Initialize pygame
-pygame.init()
-
-# Set up display
-WIDTH, HEIGHT = 640, 480
-window = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Snake Game")
-
-# Colors
-BLACK = (0, 0, 0)
-WHITE = (255, 255, 255)
-GREEN = (0, 255, 0)
-RED = (255, 0, 0)
-GRAY = (169, 169, 169)
-
-# Snake and food properties
-snake_pos = [100, 50]
-snake_body = [[100, 50], [90, 50], [80, 50]]
-food_pos = [random.randrange(1, (WIDTH//10)) * 10, random.randrange(1, (HEIGHT//10)) * 10]
-food_spawn = True
-
-#obstacle
-obstacle_pos = None
-
-# Direction
-direction = 'RIGHT'
-change_to = direction
-
-# Initial frame rate
-framerate = 15
-
-# Score
-score = 0
-
-# Display Score function
-def Your_score(score):
-    value = pygame.font.SysFont('Arial', 30).render("Your Score: " + str(score), True, WHITE)
-    window.blit(value, [0, 0])
-
-# sound
-eat_sound = pygame.mixer.Sound('eat.wav')
+import pygame, sys
+from pygame.locals import *
+from math import sqrt, sin, cos, acos, atan2
+from math import sin, cos, pi
 
 
-# retset game
-def reset_game():
-    global snake_pos, snake_body, food_pos, direction, change_to, score, framerate, food_spawn, obstacle_pos
-    snake_pos = [100, 50]
-    snake_body = [[100, 50], [90, 50], [80, 50]]
-    food_pos = [random.randrange(1, (WIDTH//10)) * 10, random.randrange(1, (HEIGHT//10)) * 10]
-    obstacle_pos = None
-    food_spawn = True
+# 1. Vector Mathematics - 벡터 계산
+# Mathematics_04_Vector Calculus / vectors.py
+def add(*vectors):
+    return tuple(map(sum,zip(*vectors)))
 
-    direction = 'RIGHT'
-    change_to = 'RIGHT'
+# 벡터 두 개 차이
+def subtract(v1,v2):
+    return tuple(v1-v2 for (v1,v2) in zip(v1,v2))
 
-    score = 0
-    framerate = 15
+# 벡터 크기
+def length(v):
+    return sqrt(sum([coord ** 2 for coord in v]))
+
+# 두 벡터 내적
+def dot(u,v):
+    return sum([coord1 * coord2 for coord1,coord2 in zip(u,v)])
+
+# 벡터에 스칼라 값 곱
+def scale(scalar,v):
+    return tuple(scalar * coord for coord in v)
+
+# 3차원 외적. 회전축과 공의 속도 벡터 계산에 활용
+def cross(u, v):
+    ux,uy,uz = u
+    vx,vy,vz = v
+    return (uy*vz - uz*vy, uz*vx - ux*vz, ux*vy - uy*vx)
+
+# 벡터를 단위 벡터로.
+def unit(v):
+    return scale(1./length(v), v)
 
 
-# Main Function
-def gameLoop():
-    global direction, change_to
-    global snake_pos, snake_body
-    global food_pos, food_spawn
-    global score, framerate
-    global obstacle_pos
+# 2. Numerical Methods - 오일러 적분
+# LectureCode_04_Physics / Lecture_04_EulersMethod.ipynb, 셀 4
+# 공기저항과 마그누스 효과를 넣으려면 이후 가변 가속도 방식으로 확장해야 함
+def eulers_method(s0,v0,a,total_time,step_count):
+    positions = [s0]
+    s = s0
+    v = v0
+    dt = total_time/step_count
+    for _ in range(0,step_count):
+        s = add(s,scale(dt,v))
+        v = add(v,scale(dt,a))
+        positions.append(s)
+    return positions
 
-    # Game Over
-    game_over = False
-    game_close = False
 
-    while not game_over:
-        while game_close == True:
-            window.fill(BLACK)
-            Your_score(score)
-            pygame.display.update()
+# 3. Pitch Simulation - 강의의 3차원 포물체 운동
+# LectureCode_05_Simulation & Optimization / lecture_05_simulation.ipynb, 셀 20
 
-            # Asking user to play again or quit
-            for event in pygame.event.get():
-                if event.type == pygame.KEYDOWN:
-                    if event.key == pygame.K_q:
-                        game_over = True
-                        game_close = False
-                    if event.key == pygame.K_c:
-                        reset_game()
-                        game_close = False
+# 지면의 높이. 아직 야구장 높이나 홈플레이트 조건은 반영X
+def flat_ground(x,y):
+    return 0
 
+# 초기 속도와 중력만 사용한 원본 3D 궤적 계산
+# 특이사항: 셀 18은 speed 인자를 받지만 계산에 20을 고정해 사용하므로 셀 20 코드를 가져왔음
+# 현재 종료 조건은 지면에 닿는 시점이며 홈플레이트 도달 조건이 아님
+def trajectory3d(theta,phi,speed=20,height=0,dt=0.01,g=-9.81,elevation=flat_ground):
+    vx = speed * cos(pi * theta / 180) * cos(pi * phi / 180)
+    vy = speed * cos(pi * theta / 180) * sin(pi * phi / 180)
+    vz = speed * sin(pi * theta / 180)
+    t,x,y,z = 0, 0, 0, height
+    ts, xs, ys, zs = [t], [x], [y], [z]
+    while z >= elevation(x,y):
+        t += dt
+        vz += g * dt
+        x += vx * dt
+        y += vy * dt
+        z += vz * dt
+        ts.append(t)
+        xs.append(x)
+        ys.append(y)
+        zs.append(z)
+    return ts, xs, ys, zs
+
+
+# 4. Trajectory Results - 강의 궤적 결과 조회
+# LectureCode_05_Simulation & Optimization / lecture_05_simulation.ipynb, 셀 4
+# 마지막 x좌표와 최종 계산 시간을 가져옵니다.
+def landing_position(traj):
+    return traj[1][-1]
+
+def hang_time(traj):
+    return traj[0][-1]
+
+# 특이사항: max_height()는 강의의 2차원 궤적용이라 제외.
+# 3D 궤적에서 높이 z는 traj[3]에 
+
+# 5. Pygame 좌표 변환
+# LectureCode_02_2D Game & Graphics / 셀 4
+# Pygame의 y축(아래 방향)을 수학 좌표(위 방향)에 맞추는 함수.
+def transform_pygame_coordinates (display, x, y):
+  return x, display.get_height() - y
+
+
+# 6. Pygame Interface / Main Loop - 마우스 드래그 실습 예제
+# LectureCode_03_IO Interfaces / 셀 3
+# FPS 제한은 LectureCode_02_2D Game & Graphics / 셀 7.
+if __name__ == "__main__":
+    pygame.init()
+
+    screen_width = 800
+    screen_height = 800
+    screen = pygame.display.set_mode((screen_width, screen_height))
+    pygame.display.set_caption("SWCON211 Dragging Line")
+
+    buttonPosition = (0, 0, 100, 30)
+    white = pygame.Color(255,255,255)
+    green = pygame.Color(0, 255, 0)
+    FPS = 30
+    fps_clock = pygame.time.Clock()
+
+    loopFinished = False
+    mouse_down = False
+    mouse_pos_last =(0, 0)
+
+    # 아래 이벤트 처리 방식은 실습 원본 그대로. 
+    # 현재는 마우스로 선을 그리는 예제이며 RPM 슬라이더가 아님. 수정 필요
+    while not loopFinished:
+        pygame.draw.rect(screen, green, buttonPosition)
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
-                game_over = True
-            if event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_UP:
-                    change_to = 'UP'
-                if event.key == pygame.K_DOWN:
-                    change_to = 'DOWN'
-                if event.key == pygame.K_LEFT:
-                    change_to = 'LEFT'
-                if event.key == pygame.K_RIGHT:
-                    change_to = 'RIGHT'
-
-        # Validation of direction: avoid the overlap of snake's body
-        if change_to == 'UP' and not direction == 'DOWN':
-            direction = 'UP'
-        if change_to == 'DOWN' and not direction == 'UP':
-            direction = 'DOWN'
-        if change_to == 'LEFT' and not direction == 'RIGHT':
-            direction = 'LEFT'
-        if change_to == 'RIGHT' and not direction == 'LEFT':
-            direction = 'RIGHT'
-
-        # Moving the snake
-        if direction == 'UP':
-            snake_pos[1] -= 10
-        if direction == 'DOWN':
-            snake_pos[1] += 10
-        if direction == 'LEFT':
-            snake_pos[0] -= 10
-        if direction == 'RIGHT':
-            snake_pos[0] += 10
-
-        # Snake body growing mechanism: insert a new position (snake_pose) on 
-        snake_body.insert(0, list(snake_pos))
-        if snake_pos[0] == food_pos[0] and snake_pos[1] == food_pos[1]:
-            score += 1
-            framerate += 2
-            food_spawn = False
-            eat_sound.play()
-        else:
-            snake_body.pop()
-
-        if not food_spawn:
-            food_pos = [random.randrange(1, (WIDTH//10)) * 10, random.randrange(1, (HEIGHT//10)) * 10]
-        food_spawn = True
-
-        window.fill(BLACK)
-        for pos in snake_body:
-            pygame.draw.rect(window, GREEN, pygame.Rect(pos[0], pos[1], 10, 10))
-
-        pygame.draw.rect(window, RED, pygame.Rect(food_pos[0], food_pos[1], 10, 10))
-
-        # Game Over conditions
-        if snake_pos[0] < 0 or snake_pos[0] > WIDTH-10:
-            game_close = True
-        if snake_pos[1] < 0 or snake_pos[1] > HEIGHT-10:
-            game_close = True
-
-        # Touching the snake body
-        for block in snake_body[1:]:
-            if snake_pos[0] == block[0] and snake_pos[1] == block[1]:
-                game_close = True
-
-        if obstacle_pos is not None:
-            if snake_pos[0] == obstacle_pos[0] and snake_pos[1] == obstacle_pos[1]:
-                game_close = True
-
-        Your_score(score)
-
-        if score >= 10 and obstacle_pos is None:
-            obstacle_pos = [random.randrange(1, (WIDTH//10)) * 10, random.randrange(1, (HEIGHT//10)) * 10]
-        
-        if obstacle_pos is not None:
-            pygame.draw.rect(window, GRAY, pygame.Rect(obstacle_pos[0], obstacle_pos[1], 10, 10))
+                loopFinished = True
+            elif event.type == MOUSEBUTTONDOWN and event.button == 1:
+                # 왼쪽 마우스 버튼을 누르면 드래그를 시작.
+                mouse_down = True
+                mouse_pos_last = pygame.mouse.get_pos()
+            elif event.type == MOUSEBUTTONUP and event.button == 1:
+                # 마우스 버튼을 떼면 드래그를 끝.
+                mouse_down = False
+            elif event.type == MOUSEMOTION and mouse_down is True:
+                # 움직인 마우스 위치를 따라 선을 그림.
+                pygame.draw.line(screen, white, mouse_pos_last, pygame.mouse.get_pos(), 5)
+                mouse_pos_last = pygame.mouse.get_pos()
+            elif event.type == MOUSEMOTION:
+                # 원본 실습의 마우스 오버 판정.
+                mpos = pygame.mouse.get_pos()
+                if buttonPosition[0] < mpos[0] < (buttonPosition[0] + buttonPosition[2]) and buttonPosition[1] < mpos[1] < (buttonPosition[1] + buttonPosition[3]):
+                    print("Mouse Over")
 
         pygame.display.update()
-        # Limit frame rate to 15 Hz
-        pygame.time.Clock().tick(framerate)
+        fps_clock.tick(FPS)
 
     pygame.quit()
-    quit()
+    sys.exit()
 
-# Run the game
-gameLoop()
+
+# 이후 추가할 기능 (아직 구현하지 않음)
+# - drag_force(), magnus_force(), acceleration()
+# - rk4_method()
+# - 구종별 PITCH_PRESETS, RPM·구속 슬라이더
+# - 야구공 궤적의 Pygame 시각화
+
