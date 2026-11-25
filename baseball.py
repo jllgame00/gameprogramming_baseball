@@ -3,6 +3,19 @@ from pygame.locals import *
 from math import sqrt, sin, cos, acos, atan2
 from math import sin, cos, pi
 
+# 초기 조건 구현
+# 야구공 물리 상수
+BASS_MASS = 0.145
+BASS_RADIUS = 0.037
+GRAVITY = -9.81
+
+# 초기 투수 요건
+PITCH_DISTANCE = 16.5 # 릴리즈 포인트에서 홈플레이트까지 거리
+RELEASE_HEIGHT = 1.8
+PITCH_SPEED = 145 / 3.6 # 초기 구속 145를 m/s로 변환
+THETA = 0 # 수직 방향 투구 각도
+PHI = 0 # 수평 방향 투구 각도
+DT = 0.01 # 물리 계산 시간 간격
 
 # 1. Vector Mathematics - 벡터 계산
 # Mathematics_04_Vector Calculus / vectors.py
