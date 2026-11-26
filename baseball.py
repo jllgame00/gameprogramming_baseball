@@ -160,7 +160,8 @@ def perspective_projection(display,x,y,z):
 # LectureCode_03_IO Interfaces / 셀 3
 # FPS 제한은 LectureCode_02_2D Game & Graphics / 셀 7.
 if __name__ == "__main__":
-    # 이하 기존 코드 유지
+    # 궤적 계산
+    ts, xs, ys, zs = trajectory3d(THETA, PHI)
     pygame.init()
 
     screen_width = 800
@@ -168,39 +169,57 @@ if __name__ == "__main__":
     screen = pygame.display.set_mode((screen_width, screen_height))
     pygame.display.set_caption("SWCON211 Dragging Line")
 
-    buttonPosition = (0, 0, 100, 30)
     white = pygame.Color(255,255,255)
-    green = pygame.Color(0, 255, 0)
-    FPS = 30
+    black = pygame.Color(0, 0, 0)
+    FPS = 60
     fps_clock = pygame.time.Clock()
 
     loopFinished = False
-    mouse_down = False
-    mouse_pos_last =(0, 0)
+    
+    # 투구 상태
+    is_pitching = False
+    pitch_start_time = 0
+    pitch_index = 0
 
     # 아래 이벤트 처리 방식은 실습 원본 그대로. 
     # 현재는 마우스로 선을 그리는 예제이며 RPM 슬라이더가 아님. 수정 필요
     while not loopFinished:
-        pygame.draw.rect(screen, green, buttonPosition)
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 loopFinished = True
-            elif event.type == MOUSEBUTTONDOWN and event.button == 1:
-                # 왼쪽 마우스 버튼을 누르면 드래그를 시작.
-                mouse_down = True
-                mouse_pos_last = pygame.mouse.get_pos()
-            elif event.type == MOUSEBUTTONUP and event.button == 1:
-                # 마우스 버튼을 떼면 드래그를 끝.
-                mouse_down = False
-            elif event.type == MOUSEMOTION and mouse_down is True:
-                # 움직인 마우스 위치를 따라 선을 그림.
-                pygame.draw.line(screen, white, mouse_pos_last, pygame.mouse.get_pos(), 5)
-                mouse_pos_last = pygame.mouse.get_pos()
-            elif event.type == MOUSEMOTION:
-                # 원본 실습의 마우스 오버 판정.
-                mpos = pygame.mouse.get_pos()
-                if buttonPosition[0] < mpos[0] < (buttonPosition[0] + buttonPosition[2]) and buttonPosition[1] < mpos[1] < (buttonPosition[1] + buttonPosition[3]):
-                    print("Mouse Over")
+            elif event.type == KEYDOWN:
+                if event.key == K_ESCAPE:
+                    loopFinished = True
+                elif event.key == K_SPACE:
+                    is_pitching = True
+                    pitch_start_time = pygame.time.get_ticks()
+                    pitch_index = 0
+
+        # 투구 진행
+        if is_pitching:
+            # 투구 시작 후 경과 시간
+            elapsed_time = (pygame.time.get_ticks() - pitch_start_time) / 1000
+            # 경과 시간에 해당하는 궤적 인덱스 탐색
+            while pitch_index < len(ts) - 1:
+                if ts[pitch_index +1] <= elapsed_time:
+                    pitch_index +=1
+                else:
+                    break
+            # 마지막 궤적이면 투구 종료
+            if pitch_index == len(ts)-1:
+                is_pitching = False
+
+        screen.fill(black)
+        x = xs[pitch_index]
+        y = ys[pitch_index]
+        z = zs[pitch_index]
+
+        # 포수 시점 좌표 변환
+        projection = perspective_projection(screen, x, y, z)
+
+        if projection is not None:
+            screen_x, screen_y, screen_radius = projection
+            pygame.draw.circle(screen, white, (screen_x, screen_y), screen_radius)
 
         pygame.display.update()
         fps_clock.tick(FPS)
