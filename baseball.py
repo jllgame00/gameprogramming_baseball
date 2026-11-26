@@ -1,7 +1,7 @@
 import pygame, sys
 from pygame.locals import *
 from math import sqrt, sin, cos, acos, atan2
-from math import sin, cos, pi
+from math import sin, cos, pi, exp
 
 # 초기 조건 구현
 # 야구공 물리 상수
@@ -21,6 +21,10 @@ PITCH_SPEED = 145 / 3.6 # 초기 구속 145를 m/s로 변환
 THETA = 0 # 수직 방향 투구 각도
 PHI = 0 # 수평 방향 투구 각도
 DT = 0.01 # 물리 계산 시간 간격
+
+# 초기 회전 조건
+RPM = 2400
+SPIN_AXIS = (0,-1,0) # 백스핀
 
 # 카메라 설정
 CAMERA_DISTANCE = 4.0
@@ -72,11 +76,38 @@ def drag_force(v):
     drag = -0.5*AIR_DENSITY*DRAG_COEFFICIENT*BALL_AREA*speed
     return scale(drag, v)
 
+# 마그누스 힘 계산
+def magnus(v, rpm, spin_axis):
+    speed = length(v)
+    # RPM을 각속도로 변환
+    omega = scale(2*pi*rpm/60, unit(spin_axis))
+    #외적을 이용한 마그누스 힘의 방향
+    direction = cross(omega, unit(v))
+    #공의 움직임에 영향을 주는 각속도
+    active_spin = length(direction)
+    if active_spin<1e-9:
+        return (0,0,0)
+    #회전 매개변수
+    spin_factor = BALL_RADIUS*active_spin/speed
+    #양력계수
+    lift_coefficient = 0.336*(1-exp(-6.041*spin_factor))
+    #마그누스 힘의 크기
+    mag = 0.5*AIR_DENSITY*lift_coefficient*BALL_AREA*speed**2
+    
+    return scale(mag, unit(direction))
+
 # 공의 가속도 계산
-def acceleration(v, g=GRAVITY, use_drag=True):
+def acceleration(v, g=GRAVITY, use_drag=True, rpm=0, spin_axis=SPIN_AXIS):
     gravity = (0,0,g)
-    drag = scale(1/BALL_MASS, drag_force(v))
-    return add(gravity, drag)
+    # 공기저항 가속도
+    if use_drag:
+        drag=scale(1/BALL_MASS,drag_force(v))
+    else:
+        drag=(0,0,0)
+    # 마그누스 힘에 의한 가속도
+    mag = scale(1/BALL_MASS, magnus(v,rpm,spin_axis))
+
+    return add(gravity, drag, mag)
 
 # 2. Numerical Methods - 오일러 적분
 # LectureCode_04_Physics / Lecture_04_EulersMethod.ipynb, 셀 4
@@ -104,7 +135,7 @@ def flat_ground(x,y):
 # 홈플레이트에 도달하거나 지면에 닿으면 계산 종료
 def trajectory3d(theta, phi, speed=PITCH_SPEED, height = RELEASE_HEIGHT, dt=DT,
                   g=GRAVITY, elevation=flat_ground, pitch_distance=PITCH_DISTANCE,
-                  use_drag=True):
+                  use_drag=True, rpm = 0, spin_axis=SPIN_AXIS):
     # 초기 속도 분해
     vx = speed * cos(pi*theta/180)*cos(pi*phi/180)
     vy = speed * cos(pi*theta/180)*sin(pi*phi/180)
@@ -118,7 +149,7 @@ def trajectory3d(theta, phi, speed=PITCH_SPEED, height = RELEASE_HEIGHT, dt=DT,
         # 현재 속도 벡터
         v=(vx, vy, vz)
         # 현재 속도에 따른 전체 가속도 계산
-        a = acceleration(v, g, use_drag)
+        a = acceleration(v, g, use_drag, rpm, spin_axis)
         # 가속도를 이용한 속도 갱신
         vx, vy, vz = add(v, scale(dt, a))
         # 다음 위치 계산
@@ -234,7 +265,7 @@ def perspective_projection(display,x,y,z):
 # FPS 제한은 LectureCode_02_2D Game & Graphics / 셀 7.
 if __name__ == "__main__":
     # 궤적 계산
-    ts, xs, ys, zs = trajectory3d(THETA, PHI)
+    ts, xs, ys, zs = trajectory3d(THETA,PHI,rpm=RPM,spin_axis=SPIN_AXIS)
     pygame.init()
 
     screen_width = 800
