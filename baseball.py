@@ -9,6 +9,11 @@ BALL_MASS = 0.145
 BALL_RADIUS = 0.037
 GRAVITY = -9.81
 
+# 공기저항!
+AIR_DENSITY = 1.225  # 공기 밀도
+DRAG_COEFFICIENT = 0.35  # 항력 계수
+BALL_AREA = pi*BALL_RADIUS**2 # 야구공 단면적
+
 # 초기 투수 요건
 PITCH_DISTANCE = 16.5 # 릴리즈 포인트에서 홈플레이트까지 거리
 RELEASE_HEIGHT = 1.8
@@ -61,6 +66,17 @@ def cross(u, v):
 def unit(v):
     return scale(1./length(v), v)
 
+# 공기저항 계산
+def drag_force(v):
+    speed = length(v)
+    drag = -0.5*AIR_DENSITY*DRAG_COEFFICIENT*BALL_AREA*speed
+    return scale(drag, v)
+
+# 공의 가속도 계산
+def acceleration(v, g=GRAVITY, use_drag=True):
+    gravity = (0,0,g)
+    drag = scale(1/BALL_MASS, drag_force(v))
+    return add(gravity, drag)
 
 # 2. Numerical Methods - 오일러 적분
 # LectureCode_04_Physics / Lecture_04_EulersMethod.ipynb, 셀 4
@@ -87,7 +103,8 @@ def flat_ground(x,y):
 # 초기 속도와 중력만 사용한 원본 3D 궤적 계산
 # 홈플레이트에 도달하거나 지면에 닿으면 계산 종료
 def trajectory3d(theta, phi, speed=PITCH_SPEED, height = RELEASE_HEIGHT, dt=DT,
-                  g=GRAVITY, elevation=flat_ground, pitch_distance=PITCH_DISTANCE):
+                  g=GRAVITY, elevation=flat_ground, pitch_distance=PITCH_DISTANCE,
+                  use_drag=True):
     # 초기 속도 분해
     vx = speed * cos(pi*theta/180)*cos(pi*phi/180)
     vy = speed * cos(pi*theta/180)*sin(pi*phi/180)
@@ -98,24 +115,40 @@ def trajectory3d(theta, phi, speed=PITCH_SPEED, height = RELEASE_HEIGHT, dt=DT,
     ts, xs, ys, zs = [t], [x], [y], [z]
     # 홈플레이트에 도달하거나 지면에 닿을 때 까지 반복
     while x < pitch_distance and z > elevation(x,y):
-        # 홈플레이트 지나치지 X
-        remaining_time = (pitch_distance - x) / vx
-        step_dt = min(dt, remaining_time)
-        t+= step_dt
-        # 중력으로 인한 수직 속도 변화
-        vz += g * step_dt
-        # 위치 변화
-        if remaining_time <= dt:
-            x = pitch_distance
-        else:
-            x += vx * step_dt
-        y += vy * step_dt
-        z += vz * step_dt
+        # 현재 속도 벡터
+        v=(vx, vy, vz)
+        # 현재 속도에 따른 전체 가속도 계산
+        a = acceleration(v, g, use_drag)
+        # 가속도를 이용한 속도 갱신
+        vx, vy, vz = add(v, scale(dt, a))
+        # 다음 위치 계산
+        next_x = x+vx*dt
+        next_y = y+vy*dt
+        next_z = z+vz*dt
+        #이동 비율
+        ratio = 1.0
+        # 홈플레이트를 지나치는 경우
+        if next_x >= pitch_distance:
+            ratio = min(ratio,(pitch_distance-x)/(next_x-x))
+        # 지면 통과하는 경우
+        ground_distance = z-elevation(x,y)
+        next_ground_distance=next_z-elevation(next_x,next_y)
+        if next_ground_distance <= 0:
+            ratio = min(ratio, ground_distance/(ground_distance-next_ground_distance))
+        # 이동 비율에 따른 시간 및 위치 갱신
+        t += dt*ratio
+        x += (next_x-x) *ratio
+        y += (next_y-y)*ratio
+        z+=(next_z-z)*ratio
 
         ts.append(t)
         xs.append(x)
         ys.append(y)
         zs.append(z)
+
+        # 홈플레이트 또는 지면 도달 시 종료
+        if ratio <1 or x>= pitch_distance or z<=elevation(x,y):
+            break
 
     return ts, xs, ys, zs
 
@@ -130,7 +163,7 @@ def draw_home(display):
         (PITCH_DISTANCE+HOME_LENGTH, 0, 0),
         (PITCH_DISTANCE+HOME_LENGTH/2, -half_width, 0)
     ]
-    
+
     points = []
     for x, y, z in vertices:
         screen_x, screen_y, screen_radius = perspective_projection(display, x, y, z)
