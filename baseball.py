@@ -26,6 +26,40 @@ DT = 0.01 # 물리 계산 시간 간격
 RPM = 2400
 SPIN_AXIS = (0,-1,0) # 백스핀
 
+# 구종별 초기 설정
+PITCH_PRESETS = {
+    "Four-seam":{
+        "speed": 145,
+        "rpm": 2400,
+        "spin_axis":(0,-1,0),
+        "theta": -2
+    },
+    "Two-seam":{
+        "speed": 142,
+        "rpm": 2100,
+        "spin_axis":(0,-0.8,-0.6),
+        "theta":-1.5
+    },
+    "Slider":{
+        "speed": 135,
+        "rpm": 2500,
+        "spin_axis":(0.8,0.15,0.6),
+        "theta":0.5
+    },
+    "Curve":{
+        "speed":120,
+        "rpm": 2600,
+        "spin_axis":(0, 1, 0.25),
+        "theta":3
+    },
+    "Changeup":{
+        "speed": 128,
+        "rpm":1600,
+        "spin_axis":(0,-0.55,-0.83),
+        "theta":0
+    }
+}
+
 # 카메라 설정
 CAMERA_DISTANCE = 4.0
 CAMERA_HEIGHT = 1.5
@@ -183,6 +217,13 @@ def trajectory3d(theta, phi, speed=PITCH_SPEED, height = RELEASE_HEIGHT, dt=DT,
 
     return ts, xs, ys, zs
 
+# 구종에 따른 궤적 계산
+def pitch_trajectory(selected_pitch):
+    pitch=PITCH_PRESETS[selected_pitch]
+    return trajectory3d(
+        pitch["theta"], PHI, speed=pitch["speed"]/3.6,rpm=pitch["rpm"], spin_axis=pitch["spin_axis"]
+    )
+
 # 홈플레이트
 def draw_home(display):
     half_width = HOME_WIDTH / 2
@@ -265,7 +306,8 @@ def perspective_projection(display,x,y,z):
 # FPS 제한은 LectureCode_02_2D Game & Graphics / 셀 7.
 if __name__ == "__main__":
     # 궤적 계산
-    ts, xs, ys, zs = trajectory3d(THETA,PHI,rpm=RPM,spin_axis=SPIN_AXIS)
+    selected_pitch = "Four-seam"
+    ts, xs, ys, zs = pitch_trajectory(selected_pitch)
     pygame.init()
 
     screen_width = 800
@@ -285,6 +327,14 @@ if __name__ == "__main__":
     pitch_start_time = 0
     pitch_index = 0
 
+    pitch_keys={
+        K_1: "Four-seam",
+        K_2: "Two-seam",
+        K_3: "Slider",
+        K_4: "Curve",
+        K_5: "Changeup"
+    }
+
     # 아래 이벤트 처리 방식은 실습 원본 그대로. 
     # 현재는 마우스로 선을 그리는 예제이며 RPM 슬라이더가 아님. 수정 필요
     while not loopFinished:
@@ -298,6 +348,21 @@ if __name__ == "__main__":
                     is_pitching = True
                     pitch_start_time = pygame.time.get_ticks()
                     pitch_index = 0
+
+                elif event.key in pitch_keys:
+                    selected_pitch = pitch_keys[event.key]
+                    ts, xs, ys, zs = pitch_trajectory(selected_pitch)
+
+                    is_pitching = False
+                    pitch_index = 0
+
+                    print("선택한 구종: ", selected_pitch) 
+                    print("구속: ",PITCH_PRESETS[selected_pitch]["speed"])
+                    print("RPM: ",PITCH_PRESETS[selected_pitch]["rpm"])
+
+                    pygame.display.set_caption(
+                        "야구 피칭 시뮬레이터 - "+ selected_pitch
+                    )
 
         # 투구 진행
         if is_pitching:
