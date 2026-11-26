@@ -85,8 +85,7 @@ def flat_ground(x,y):
     return 0
 
 # 초기 속도와 중력만 사용한 원본 3D 궤적 계산
-# 특이사항: 셀 18은 speed 인자를 받지만 계산에 20을 고정해 사용하므로 셀 20 코드를 가져왔음
-# 현재 종료 조건은 지면에 닿는 시점이며 홈플레이트 도달 조건이 아님
+# 홈플레이트에 도달하거나 지면에 닿으면 계산 종료
 def trajectory3d(theta, phi, speed=PITCH_SPEED, height = RELEASE_HEIGHT, dt=DT,
                   g=GRAVITY, elevation=flat_ground, pitch_distance=PITCH_DISTANCE):
     # 초기 속도 분해
@@ -124,13 +123,13 @@ def trajectory3d(theta, phi, speed=PITCH_SPEED, height = RELEASE_HEIGHT, dt=DT,
 def draw_home(display):
     half_width = HOME_WIDTH / 2
     # 홈플레이트 좌표
-    vertices = [PITCH_DISTANCE, -half_width, 0, (PITCH_DISTANCE, half_width, 0)
+    vertices = [(PITCH_DISTANCE, -half_width, 0), (PITCH_DISTANCE, half_width, 0)
                 (PITCH_DISTANCE+HOME_LENGTH/2,half_width,0), (PITCH_DISTANCE+HOME_LENGTH,0,0)
                 (PITCH_DISTANCE+HOME_LENGTH/2,-half_width,0)]
     points = []
     for x, y, z in vertices:
         screen_x, screen_y, screen_radius = perspective_projection(display, x, y, z)
-
+        points.append((screen_x,screen_y))
     pygame.draw.polygon(display,(230,230,230),points)
 
 # 스트라이크존
@@ -191,8 +190,8 @@ def perspective_projection(display,x,y,z):
     return round(screen_x), round(screen_y), max(1, round(screen_radius))
 
 
-
-# 6. Pygame Interface / Main Loop - 마우스 드래그 실습 예제
+# 6. Pygame Interface / Main Loop
+# 키보드 입력 처리 및 투구 애니메이션
 # LectureCode_03_IO Interfaces / 셀 3
 # FPS 제한은 LectureCode_02_2D Game & Graphics / 셀 7.
 if __name__ == "__main__":
@@ -203,7 +202,7 @@ if __name__ == "__main__":
     screen_width = 800
     screen_height = 800
     screen = pygame.display.set_mode((screen_width, screen_height))
-    pygame.display.set_caption("SWCON211 Dragging Line")
+    pygame.display.set_caption("Baseball Pitch Simulator")
 
     white = pygame.Color(255,255,255)
     black = pygame.Color(0, 0, 0)
