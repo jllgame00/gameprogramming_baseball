@@ -17,6 +17,11 @@ THETA = 0 # 수직 방향 투구 각도
 PHI = 0 # 수평 방향 투구 각도
 DT = 0.01 # 물리 계산 시간 간격
 
+# 카메라 설정
+CAMERA_DISTANCE = 2.0
+CAMERA_HEIGHT = 1.5
+FOCAL_LENGTH = 800 # 초점 거리
+
 # 1. Vector Mathematics - 벡터 계산
 # Mathematics_04_Vector Calculus / vectors.py
 def add(*vectors):
@@ -125,6 +130,30 @@ def hang_time(traj):
 # Pygame의 y축(아래 방향)을 수학 좌표(위 방향)에 맞추는 함수.
 def transform_pygame_coordinates (display, x, y):
   return x, display.get_height() - y
+
+def perspective_projection(display,x,y,z):
+    # 카메라 x축
+    camera_x = PITCH_DISTANCE + CAMERA_DISTANCE
+    # 카메라와 야구공 사이의 거리
+    distance_to_camera = camera_x - x
+    # 거리의 따른 투영 배율
+    projection_scale = FOCAL_LENGTH / distance_to_camera
+    # 화면 중심 좌표
+    center_x=display.get_width()/2
+    center_y=display.get_height()/2
+
+    # 좌우 위치와 높이를 화면 좌표로 계산
+    screen_x = center_x + y * projection_scale
+    screen_y = center_y + (z - CAMERA_HEIGHT) * projection_scale
+
+    # pygame 좌표로 변환
+    screen_x, screen_y = transform_pygame_coordinates(display, screen_x, screen_y)
+
+    # 카메라와 가까워질 수록 공 크기 변화
+    screen_radius = BALL_RADIUS * projection_scale
+
+    return round(screen_x), round(screen_y), max(1, round(screen_radius))
+
 
 
 # 6. Pygame Interface / Main Loop - 마우스 드래그 실습 예제
