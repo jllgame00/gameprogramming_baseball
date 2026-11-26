@@ -123,9 +123,14 @@ def trajectory3d(theta, phi, speed=PITCH_SPEED, height = RELEASE_HEIGHT, dt=DT,
 def draw_home(display):
     half_width = HOME_WIDTH / 2
     # 홈플레이트 좌표
-    vertices = [(PITCH_DISTANCE, -half_width, 0), (PITCH_DISTANCE, half_width, 0)
-                (PITCH_DISTANCE+HOME_LENGTH/2,half_width,0), (PITCH_DISTANCE+HOME_LENGTH,0,0)
-                (PITCH_DISTANCE+HOME_LENGTH/2,-half_width,0)]
+    vertices = [
+        (PITCH_DISTANCE, -half_width, 0),
+        (PITCH_DISTANCE, half_width, 0),
+        (PITCH_DISTANCE+HOME_LENGTH/2, half_width, 0),
+        (PITCH_DISTANCE+HOME_LENGTH, 0, 0),
+        (PITCH_DISTANCE+HOME_LENGTH/2, -half_width, 0)
+    ]
+    
     points = []
     for x, y, z in vertices:
         screen_x, screen_y, screen_radius = perspective_projection(display, x, y, z)
