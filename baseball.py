@@ -18,9 +18,17 @@ PHI = 0 # 수평 방향 투구 각도
 DT = 0.01 # 물리 계산 시간 간격
 
 # 카메라 설정
-CAMERA_DISTANCE = 2.0
+CAMERA_DISTANCE = 4.0
 CAMERA_HEIGHT = 1.5
 FOCAL_LENGTH = 800 # 초점 거리
+
+# 홈플레이트 크기
+HOME_WIDTH = 0.43
+HOME_LENGTH = 0.43
+
+# 스트라이크 높이
+STRIKE_TOP = 1.1
+STRIKE_BOTTOM = 0.5
 
 # 1. Vector Mathematics - 벡터 계산
 # Mathematics_04_Vector Calculus / vectors.py
@@ -111,6 +119,34 @@ def trajectory3d(theta, phi, speed=PITCH_SPEED, height = RELEASE_HEIGHT, dt=DT,
         zs.append(z)
 
     return ts, xs, ys, zs
+
+# 홈플레이트
+def draw_home(display):
+    half_width = HOME_WIDTH / 2
+    # 홈플레이트 좌표
+    vertices = [PITCH_DISTANCE, -half_width, 0, (PITCH_DISTANCE, half_width, 0)
+                (PITCH_DISTANCE+HOME_LENGTH/2,half_width,0), (PITCH_DISTANCE+HOME_LENGTH,0,0)
+                (PITCH_DISTANCE+HOME_LENGTH/2,-half_width,0)]
+    points = []
+    for x, y, z in vertices:
+        screen_x, screen_y, screen_radius = perspective_projection(display, x, y, z)
+
+    pygame.draw.polygon(display,(230,230,230),points)
+
+# 스트라이크존
+def draw_strike(display):
+    half_width = HOME_WIDTH/2
+    vertices= [
+        (PITCH_DISTANCE, -half_width, STRIKE_TOP),
+        (PITCH_DISTANCE, half_width, STRIKE_TOP),
+        (PITCH_DISTANCE, half_width, STRIKE_BOTTOM),
+        (PITCH_DISTANCE, -half_width, STRIKE_BOTTOM)
+    ]
+    points=[]
+    for x, y, z in vertices:
+        screen_x, screen_y, screen_radius = perspective_projection(display, x, y, z)
+        points.append((screen_x, screen_y))
+    pygame.draw.polygon(display, (255, 255, 255), points, 2)
 
 
 # 4. Trajectory Results - 강의 궤적 결과 조회
@@ -210,6 +246,8 @@ if __name__ == "__main__":
                 is_pitching = False
 
         screen.fill(black)
+        draw_home(screen)
+        draw_strike(screen)
         x = xs[pitch_index]
         y = ys[pitch_index]
         z = zs[pitch_index]
