@@ -22,6 +22,9 @@ THETA = 0 # 수직 방향 투구 각도
 PHI = 0 # 수평 방향 투구 각도
 DT = 0.01 # 물리 계산 시간 간격
 
+# 수치적분 방식 선택
+INTEGRATION_METHOD = 'rk4'
+
 # 초기 회전 조건
 RPM = 2400
 SPIN_AXIS = (0,-1,0) # 백스핀
@@ -157,6 +160,30 @@ def eulers_method(s0,v0,a,total_time,step_count):
         positions.append(s)
     return positions
 
+# RK4 수치적분
+def rk4_method(s,v,dt,g=GRAVITY, use_drag=True, rpm=0, spin_axis=SPIN_AXIS):
+    # 시작 지점 속도, 가속도
+    k1_s = v
+    k1_v = acceleration(v, g, use_drag, rpm, spin_axis)
+    # 첫 번째 중간 지점
+    v2 = add(v, scale(dt/2, k1_v))
+    k2_s = v2
+    k2_v = acceleration(v2, g, use_drag, rpm, spin_axis)
+    # 두 번째 중간 지점
+    v3=add(v,scale(dt/2,k2_v))
+    k3_s = v3
+    k3_v = acceleration(v3, g, use_drag, rpm, spin_axis)
+    # 마지막 지점
+    v4 = add(v, scale(dt, k3_v))
+    k4_s = v4
+    k4_v = acceleration(v4, g, use_drag, rpm, spin_axis)
+
+    # 위치 변호량 계산
+    next_s = add(s, scale(dt/6, add(k1_s, scale(2,k2_s), scale(2,k3_s),k4_s)))
+    # 속도 변화량 계산
+    next_v = add(v, scale(dt/6, add(k1_v, scale(2,k2_v), scale(2,k3_v), k4_v)))
+
+    return next_s, next_v
 
 # 3. Pitch Simulation - 강의의 3차원 포물체 운동
 # LectureCode_05_Simulation & Optimization / lecture_05_simulation.ipynb, 셀 20
@@ -169,7 +196,7 @@ def flat_ground(x,y):
 # 홈플레이트에 도달하거나 지면에 닿으면 계산 종료
 def trajectory3d(theta, phi, speed=PITCH_SPEED, height = RELEASE_HEIGHT, dt=DT,
                   g=GRAVITY, elevation=flat_ground, pitch_distance=PITCH_DISTANCE,
-                  use_drag=True, rpm = 0, spin_axis=SPIN_AXIS):
+                  use_drag=True, rpm = 0, spin_axis=SPIN_AXIS, method="euler"):
     # 초기 속도 분해
     vx = speed * cos(pi*theta/180)*cos(pi*phi/180)
     vy = speed * cos(pi*theta/180)*sin(pi*phi/180)
@@ -180,8 +207,15 @@ def trajectory3d(theta, phi, speed=PITCH_SPEED, height = RELEASE_HEIGHT, dt=DT,
     ts, xs, ys, zs = [t], [x], [y], [z]
     # 홈플레이트에 도달하거나 지면에 닿을 때 까지 반복
     while x < pitch_distance and z > elevation(x,y):
-        # 현재 속도 벡터
+        # 현재 위치 및 속도 벡터
+        s=(x,y,z)
         v=(vx, vy, vz)
+        # rk4 방식
+        if method == "rk4":
+            next_s, next_v = rk4_method(s,v,dt,g,use_drag,rpm,spin_axis)
+            next_x, next_y, next_z = next_s
+            vx,vy,vz = next_v
+        
         # 현재 속도에 따른 전체 가속도 계산
         a = acceleration(v, g, use_drag, rpm, spin_axis)
         # 가속도를 이용한 속도 갱신
@@ -221,7 +255,7 @@ def trajectory3d(theta, phi, speed=PITCH_SPEED, height = RELEASE_HEIGHT, dt=DT,
 def pitch_trajectory(selected_pitch):
     pitch=PITCH_PRESETS[selected_pitch]
     return trajectory3d(
-        pitch["theta"], PHI, speed=pitch["speed"]/3.6,rpm=pitch["rpm"], spin_axis=pitch["spin_axis"]
+        pitch["theta"], PHI, speed=pitch["speed"]/3.6,rpm=pitch["rpm"], spin_axis=pitch["spin_axis"], method=INTEGRATION_METHOD
     )
 
 # 홈플레이트
