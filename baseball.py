@@ -215,15 +215,16 @@ def trajectory3d(theta, phi, speed=PITCH_SPEED, height = RELEASE_HEIGHT, dt=DT,
             next_s, next_v = rk4_method(s,v,dt,g,use_drag,rpm,spin_axis)
             next_x, next_y, next_z = next_s
             vx,vy,vz = next_v
+
+        # 오일러 방식
+        elif method == "euler":
+            a = acceleration(v,g,use_drag,rpm,spin_axis)
+            vx,vy,vz = add(v, scale(dt, a))
+
+            next_x = x+vx*dt
+            next_y = y+vy*dt
+            next_z = z+vz*dt
         
-        # 현재 속도에 따른 전체 가속도 계산
-        a = acceleration(v, g, use_drag, rpm, spin_axis)
-        # 가속도를 이용한 속도 갱신
-        vx, vy, vz = add(v, scale(dt, a))
-        # 다음 위치 계산
-        next_x = x+vx*dt
-        next_y = y+vy*dt
-        next_z = z+vz*dt
         #이동 비율
         ratio = 1.0
         # 홈플레이트를 지나치는 경우
@@ -333,6 +334,21 @@ def perspective_projection(display,x,y,z):
 
     return round(screen_x), round(screen_y), max(1, round(screen_radius))
 
+# 구종 선택 버튼 그리기
+def draw_pitch_buttons(display, pitch_buttons, selected_pitch, font):
+    for pitch_name, button in pitch_buttons.items():
+        # 선택한 구종의 버튼 색상 변경
+        if pitch_name == selected_pitch:
+            color=(53,110,181)
+        else:
+            color=(65,65,65)
+        pygame.draw.rect(display, color, button)
+
+        # 버튼 구종 이름 표시
+        text = font.render(pitch_name,True,(255,255,255))
+        text_rect = text.get_rect(center=button.center)
+
+        display.blit(text, text_rect)
 
 # 6. Pygame Interface / Main Loop
 # 키보드 입력 처리 및 투구 애니메이션
@@ -346,8 +362,10 @@ if __name__ == "__main__":
 
     screen_width = 800
     screen_height = 800
-    screen = pygame.display.set_mode((screen_width, screen_height))
-    pygame.display.set_caption("Baseball Pitch Simulator")
+    panel_width = 280
+    window = pygame.display.set_mode((screen_width+panel_width, screen_height))
+
+    screen = window.subsurface((0,0,screen_width, screen_height))
 
     white = pygame.Color(255,255,255)
     black = pygame.Color(0, 0, 0)
@@ -369,10 +387,23 @@ if __name__ == "__main__":
         K_5: "Changeup"
     }
 
+    # 버튼 폰트
+    font = pygame.font.Font("fonts/NotoSansKR-VF.ttf", 28)
+    # 구종 별 버튼 위치 설정
+    pitch_buttons = {}
+    for i, pitch_name in enumerate(PITCH_PRESETS):
+        pitch_buttons[pitch_name] = pygame.Rect(
+            screen_width + 20,
+            100+i*52,
+            panel_width-40,
+            42
+        )
+
     # 아래 이벤트 처리 방식은 실습 원본 그대로. 
     # 현재는 마우스로 선을 그리는 예제이며 RPM 슬라이더가 아님. 수정 필요
     while not loopFinished:
         for event in pygame.event.get():
+            next_pitch = None
             if event.type == pygame.QUIT:
                 loopFinished = True
             elif event.type == KEYDOWN:
@@ -382,21 +413,27 @@ if __name__ == "__main__":
                     is_pitching = True
                     pitch_start_time = pygame.time.get_ticks()
                     pitch_index = 0
-
                 elif event.key in pitch_keys:
-                    selected_pitch = pitch_keys[event.key]
-                    ts, xs, ys, zs = pitch_trajectory(selected_pitch)
+                    next_pitch = pitch_keys[event.key]
+            # 마우스로 구종 선택
+            elif event.type == MOUSEBUTTONDOWN and event.button == 1:
+                for pitch_name, button in pitch_buttons.items():
+                    if button.collidepoint(event.pos):
+                        next_pitch = pitch_name
+                        break
 
-                    is_pitching = False
-                    pitch_index = 0
+            # 구종 변경
+            if next_pitch is not None:
+                selected_pitch = next_pitch
+                ts, xs, ys, zs = pitch_trajectory(selected_pitch)
+                is_pitching = False
+                pitch_index = 0
 
-                    print("선택한 구종: ", selected_pitch) 
-                    print("구속: ",PITCH_PRESETS[selected_pitch]["speed"])
-                    print("RPM: ",PITCH_PRESETS[selected_pitch]["rpm"])
+                print("선택한 구종: ", selected_pitch)
+                print("구속: ", PITCH_PRESETS[selected_pitch]["speed"])
+                print("RPM: ", PITCH_PRESETS[selected_pitch]["rpm"])
 
-                    pygame.display.set_caption(
-                        "야구 피칭 시뮬레이터 - "+ selected_pitch
-                    )
+                pygame.display.set_caption("야구 피칭 시뮬레이터")
 
         # 투구 진행
         if is_pitching:
@@ -412,9 +449,17 @@ if __name__ == "__main__":
             if pitch_index == len(ts)-1:
                 is_pitching = False
 
+        # 화면 초기화
+        window.fill((36,36,36))
+        # 투구 화면 초기화
         screen.fill(black)
+
         draw_home(screen)
         draw_strike(screen)
+
+        # 구종 버튼 그리기
+        draw_pitch_buttons(window, pitch_buttons, selected_pitch, font)
+        
         x = xs[pitch_index]
         y = ys[pitch_index]
         z = zs[pitch_index]
