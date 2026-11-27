@@ -475,8 +475,13 @@ if __name__ == "__main__":
     
     # 투구 상태
     is_pitching = False
-    pitch_start_time = 0
     pitch_index = 0
+    elapsed_time = 0.0
+
+    # 투구 재생 속도 및 시간
+    playback_speed = 1.0
+    elapsed_time = 0.0
+    last_frame_time = pygame.time.get_ticks()
 
     pitch_keys={
         K_1: "Four-seam",
@@ -512,9 +517,21 @@ if __name__ == "__main__":
         "RK4": pygame.Rect(screen_width+145, 560, 115, 42)
     }
 
+    playback_buttons = {
+        "1x": pygame.Rect(screen_width+20, 620, 115, 42),
+        "0.25x": pygame.Rect(screen_width+145, 620, 115, 42)
+    }
+
     # 아래 이벤트 처리 방식은 실습 원본 그대로. 
     # 현재는 마우스로 선을 그리는 예제이며 RPM 슬라이더가 아님. 수정 필요
     while not loopFinished:
+        # 이전 프레임 이후 실제 경과 시간
+        current_time = pygame.time.get_ticks()
+        frame_dt = (current_time - last_frame_time)/1000
+        last_frame_time = current_time
+        # 재생 배속에 따른 투구 경과 시간
+        if is_pitching:
+            elapsed_time += frame_dt*playback_speed
         for event in pygame.event.get():
             next_pitch = None
             next_rpm = None
@@ -527,7 +544,7 @@ if __name__ == "__main__":
                     loopFinished = True
                 elif event.key == K_SPACE:
                     is_pitching = True
-                    pitch_start_time = pygame.time.get_ticks()
+                    elapsed_time = 0.0
                     pitch_index = 0
                 elif event.key in pitch_keys:
                     next_pitch = pitch_keys[event.key]
@@ -550,6 +567,10 @@ if __name__ == "__main__":
                     for method_name, button in method_buttons.items():
                         if button.collidepoint(event.pos):
                             next_method = method_name.lower()
+                            break
+                    for playback_name, button in playback_buttons.items():
+                        if button.collidepoint(event.pos):
+                            playback_speed = float(playback_name[:-1])
                             break
 
             # 마우스 드래그
@@ -585,8 +606,6 @@ if __name__ == "__main__":
 
         # 투구 진행
         if is_pitching:
-            # 투구 시작 후 경과 시간
-            elapsed_time = (pygame.time.get_ticks() - pitch_start_time) / 1000
             # 경과 시간에 해당하는 궤적 인덱스 탐색
             while pitch_index < len(ts) - 1:
                 if ts[pitch_index +1] <= elapsed_time:
@@ -618,6 +637,9 @@ if __name__ == "__main__":
 
         # 수치적분 방식 선택 버튼 그리기
         draw_pitch_buttons(window, method_buttons, current_method.upper(), font)
+
+        # 재생 속도 선택 버튼
+        draw_pitch_buttons(window, playback_buttons, f"{playback_speed:g}x", font)
         
         x = xs[pitch_index]
         y = ys[pitch_index]
