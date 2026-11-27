@@ -29,6 +29,11 @@ INTEGRATION_METHOD = 'rk4'
 RPM = 2400
 SPIN_AXIS = (0,-1,0) # 백스핀
 
+# RPM 조절 범위
+RPM_MIN = 0
+RPM_MAX = 3500
+RPM_STEP = 50
+
 # 구종별 초기 설정
 PITCH_PRESETS = {
     "Four-seam":{
@@ -253,10 +258,10 @@ def trajectory3d(theta, phi, speed=PITCH_SPEED, height = RELEASE_HEIGHT, dt=DT,
     return ts, xs, ys, zs
 
 # 구종에 따른 궤적 계산
-def pitch_trajectory(selected_pitch):
+def pitch_trajectory(selected_pitch, rpm):
     pitch=PITCH_PRESETS[selected_pitch]
     return trajectory3d(
-        pitch["theta"], PHI, speed=pitch["speed"]/3.6,rpm=pitch["rpm"], spin_axis=pitch["spin_axis"], method=INTEGRATION_METHOD
+        pitch["theta"], PHI, speed=pitch["speed"]/3.6,rpm=rpm, spin_axis=pitch["spin_axis"], method=INTEGRATION_METHOD
     )
 
 # 홈플레이트
@@ -350,6 +355,40 @@ def draw_pitch_buttons(display, pitch_buttons, selected_pitch, font):
 
         display.blit(text, text_rect)
 
+# RPM 슬라이드 그리기
+def draw_rpm_slider(display, rpm_slider, current_rpm, font):
+    # 현재 RPM 표시
+    text = font.render(f"RPM: {current_rpm}", True, (255,255,255))
+    display.blit(text, (rpm_slider.x, rpm_slider.y-40))
+
+    # 슬라이드 전체 길이
+    pygame.draw.line(display, (100,100,100),(rpm_slider.left, rpm_slider.centery), (rpm_slider.right-1, rpm_slider.centery), 6)
+
+    # 현재 RPM에 따른 슬라이드 위치
+    ratio = (current_rpm-RPM_MIN)/(RPM_MAX-RPM_MIN)
+    slider_x = round(rpm_slider.x+(rpm_slider.width-1)*ratio)
+    # 현재 rpm 색상 표시
+    pygame.draw.line(
+        display,(53,110,181),
+        (rpm_slider.left, rpm_slider.centery),
+        (slider_x, rpm_slider.centery), 6
+    )
+    # 슬라이드 손잡이
+    pygame.draw.circle(
+        display, (255,255,255),
+        (slider_x, rpm_slider.centery), 8
+    )
+
+def get_rpm(mouse_x, rpm_slider):
+    ratio = (mouse_x-rpm_slider.x)/(rpm_slider.width-1)
+    # 슬라이드 범위 제한
+    ratio = max(0, min(1,ratio))
+    rpm = RPM_MIN + ratio*(RPM_MAX-RPM_MIN)
+
+    # 50단위로 조정
+    return round(rpm/RPM_STEP)*RPM_STEP
+
+
 # 6. Pygame Interface / Main Loop
 # 키보드 입력 처리 및 투구 애니메이션
 # LectureCode_03_IO Interfaces / 셀 3
@@ -357,7 +396,8 @@ def draw_pitch_buttons(display, pitch_buttons, selected_pitch, font):
 if __name__ == "__main__":
     # 궤적 계산
     selected_pitch = "Four-seam"
-    ts, xs, ys, zs = pitch_trajectory(selected_pitch)
+    current_rpm = PITCH_PRESETS[selected_pitch]["rpm"]
+    ts, xs, ys, zs = pitch_trajectory(selected_pitch, current_rpm)
     pygame.init()
 
     screen_width = 800
@@ -398,12 +438,17 @@ if __name__ == "__main__":
             panel_width-40,
             42
         )
+    rpm_slider = pygame.Rect(
+        screen_width+20, 410, panel_width-40, 24
+    )
+    rpm_dragging = False
 
     # 아래 이벤트 처리 방식은 실습 원본 그대로. 
     # 현재는 마우스로 선을 그리는 예제이며 RPM 슬라이더가 아님. 수정 필요
     while not loopFinished:
         for event in pygame.event.get():
             next_pitch = None
+            next_rpm = None
             if event.type == pygame.QUIT:
                 loopFinished = True
             elif event.type == KEYDOWN:
@@ -417,23 +462,34 @@ if __name__ == "__main__":
                     next_pitch = pitch_keys[event.key]
             # 마우스로 구종 선택
             elif event.type == MOUSEBUTTONDOWN and event.button == 1:
-                for pitch_name, button in pitch_buttons.items():
-                    if button.collidepoint(event.pos):
-                        next_pitch = pitch_name
-                        break
+                # rpm slider 클릭
+                if rpm_slider.collidepoint(event.pos):
+                    rpm_dragging = True
+                    next_rpm = get_rpm(event.pos[0], rpm_slider)
+                # 구종 버튼 클릭
+                else:
+                    for pitch_name, button in pitch_buttons.items():
+                        if button.collidepoint(event.pos):
+                            next_pitch = pitch_name
+                            break
 
-            # 구종 변경
+            # RPM slider drag
+            elif event.type == MOUSEMOTION and rpm_dragging:
+                next_rpm = get_rpm(event.pos[0],rpm_slider)
+            # 마우스를 떼면 드래그 종료
+            elif event.type == MOUSEBUTTONUP and event.button == 1:
+                rpm_dragging = False
+            # 구종 변경 시 기본 rpm 적용
             if next_pitch is not None:
                 selected_pitch = next_pitch
-                ts, xs, ys, zs = pitch_trajectory(selected_pitch)
+                next_rpm = PITCH_PRESETS[selected_pitch]["rpm"]
+            # 구종, rpm 변경 시 궤적 재계산
+            if next_pitch is not None or (next_rpm is not None and next_rpm != current_rpm):
+                current_rpm = next_rpm
+
+                ts,xs,ys,zs = pitch_trajectory(selected_pitch, current_rpm)
                 is_pitching = False
                 pitch_index = 0
-
-                print("선택한 구종: ", selected_pitch)
-                print("구속: ", PITCH_PRESETS[selected_pitch]["speed"])
-                print("RPM: ", PITCH_PRESETS[selected_pitch]["rpm"])
-
-                pygame.display.set_caption("야구 피칭 시뮬레이터")
 
         # 투구 진행
         if is_pitching:
@@ -459,6 +515,9 @@ if __name__ == "__main__":
 
         # 구종 버튼 그리기
         draw_pitch_buttons(window, pitch_buttons, selected_pitch, font)
+
+        # rpm slider 그리기
+        draw_rpm_slider(window, rpm_slider, current_rpm, font)
         
         x = xs[pitch_index]
         y = ys[pitch_index]
