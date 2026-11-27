@@ -444,6 +444,38 @@ def get_speed(mouse_x, speed_slider):
     # 50단위로 조정
     return round(speed/SPEED_STEP)*SPEED_STEP
 
+# 투구 결과 표시
+def draw_pitch_result(display, ts, xs, ys, zs, pitch_index, font):
+    # 투구가 끝나기 전에는 표시 x
+    if pitch_index < len(ts) - 1:
+        return
+    traj = (ts,xs,ys, zs)
+    # 투구 결과 계산
+    flight_time = hang_time(traj)
+    horizontal_move = (ys[-1]-ys[0])*100
+    final_height = zs[-1]*100
+    vertical_drop = (zs[0]-zs[-1])*100
+    flight_distance = landing_position(traj)-xs[0]
+
+    # 홈플레이트 도달 여부
+    if flight_distance >= PITCH_DISTANCE-0.00000001:
+        result = "홈플레이트 도달"
+    else:
+        result = "지면 도달"
+
+    results =[
+        result,
+        f"비행시간: {flight_time:.3f} s",
+        f"좌우이동: {horizontal_move:+.2f} cm",
+        f"최종높이: {final_height:.2f} cm",
+        f"전체낙차: {vertical_drop:.2f} cm",
+        f"진행거리: {flight_distance:.2f} m"
+    ]
+
+    for i, result_text in enumerate(results):
+        text = font.render(result_text, True, (255,255,255))
+        display.blit(text, (20,20+i*36))
+
 
 # 6. Pygame Interface / Main Loop
 # 키보드 입력 처리 및 투구 애니메이션
@@ -652,6 +684,9 @@ if __name__ == "__main__":
             screen_x, screen_y, screen_radius = projection
             pygame.draw.circle(screen, white, (screen_x, screen_y), screen_radius)
 
+        # 투구 결과 표시
+        draw_pitch_result(screen, ts, xs, ys, zs, pitch_index, font)
+        
         pygame.display.update()
         fps_clock.tick(FPS)
 
