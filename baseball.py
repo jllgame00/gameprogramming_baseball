@@ -263,10 +263,10 @@ def trajectory3d(theta, phi, speed=PITCH_SPEED, height = RELEASE_HEIGHT, dt=DT,
     return ts, xs, ys, zs
 
 # 구종에 따른 궤적 계산
-def pitch_trajectory(selected_pitch, rpm, speed):
+def pitch_trajectory(selected_pitch, rpm, speed, method):
     pitch=PITCH_PRESETS[selected_pitch]
     return trajectory3d(
-        pitch["theta"], PHI, speed=speed/3.6,rpm=rpm, spin_axis=pitch["spin_axis"], method=INTEGRATION_METHOD
+        pitch["theta"], PHI, speed=speed/3.6,rpm=rpm, spin_axis=pitch["spin_axis"], method=method
     )
 
 # 홈플레이트
@@ -435,7 +435,9 @@ if __name__ == "__main__":
     selected_pitch = "Four-seam"
     current_rpm = PITCH_PRESETS[selected_pitch]["rpm"]
     current_speed = PITCH_PRESETS[selected_pitch]["speed"]
-    ts, xs, ys, zs = pitch_trajectory(selected_pitch, current_rpm, current_speed)
+    current_method = INTEGRATION_METHOD
+
+    ts, xs, ys, zs = pitch_trajectory(selected_pitch, current_rpm, current_speed, current_method)
     pygame.init()
 
     screen_width = 800
@@ -486,6 +488,11 @@ if __name__ == "__main__":
         )
     speed_dragging = False
 
+    method_buttons={
+        "EULER": pygame.Rect(screen_width+20, 560, 115, 42),
+        "RK4": pygame.Rect(screen_width+145, 560, 115, 42)
+    }
+
     # 아래 이벤트 처리 방식은 실습 원본 그대로. 
     # 현재는 마우스로 선을 그리는 예제이며 RPM 슬라이더가 아님. 수정 필요
     while not loopFinished:
@@ -493,6 +500,7 @@ if __name__ == "__main__":
             next_pitch = None
             next_rpm = None
             next_speed = None
+            next_method = None
             if event.type == pygame.QUIT:
                 loopFinished = True
             elif event.type == KEYDOWN:
@@ -520,6 +528,10 @@ if __name__ == "__main__":
                         if button.collidepoint(event.pos):
                             next_pitch = pitch_name
                             break
+                    for method_name, button in method_buttons.items():
+                        if button.collidepoint(event.pos):
+                            next_method = method_name.lower()
+                            break
 
             # 마우스 드래그
             elif event.type == MOUSEMOTION:
@@ -539,13 +551,16 @@ if __name__ == "__main__":
             # 구종, rpm 변경 시 궤적 재계산
             if (next_pitch is not None 
                 or (next_rpm is not None and next_rpm != current_rpm)
-                or (next_speed is not None and next_speed != current_speed)):
+                or (next_speed is not None and next_speed != current_speed)
+                or (next_method is not None and next_method != current_method)):
                 if next_rpm is not None:
                     current_rpm = next_rpm
                 if next_speed is not None:
                     current_speed = next_speed
+                if next_method is not None:
+                    current_method = next_method
 
-                ts,xs,ys,zs = pitch_trajectory(selected_pitch, current_rpm, current_speed)
+                ts,xs,ys,zs = pitch_trajectory(selected_pitch, current_rpm, current_speed, current_method)
                 is_pitching = False
                 pitch_index = 0
 
@@ -579,6 +594,9 @@ if __name__ == "__main__":
 
         # 구속 slider 그리기
         draw_speed_slider(window, speed_slider, current_speed, font)
+
+        # 수치적분 방식 선택 버튼 그리기
+        draw_pitch_buttons(window, method_buttons, current_method.upper(), font)
         
         x = xs[pitch_index]
         y = ys[pitch_index]
