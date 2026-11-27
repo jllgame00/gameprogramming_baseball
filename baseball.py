@@ -344,6 +344,25 @@ def perspective_projection(display,x,y,z):
 
     return round(screen_x), round(screen_y), max(1, round(screen_radius))
 
+# 야구공 지나온 궤적 그리기!!!!
+def draw_trajectory(display, xs, ys, zs, pitch_index):
+    points = []
+    ball_trail = []
+    # 현재 공의 위치까지 화면 좌표로 변환
+    for i in range(pitch_index+1):
+        screen_x, screen_y, screen_radius = perspective_projection(display, xs[i], ys[i], zs[i])
+        points.append((screen_x, screen_y))
+        # 5개 좌표마다 야구공 잔상 저장
+        if i%5 == 0 and i < pitch_index:
+            ball_trail.append((screen_x, screen_y,screen_radius))
+
+    # 궤적을 선으로 연결
+    if len(points) >= 2:
+        pygame.draw.lines(display, (53,110,181), False, points, 2)
+    # 야구공 잔상 그리기
+    for screen_x, screen_y, screen_radius in ball_trail:
+        pygame.draw.circle(display, (100, 140, 180), (screen_x, screen_y), screen_radius, 1)
+
 # 구종 선택 버튼 그리기
 def draw_pitch_buttons(display, pitch_buttons, selected_pitch, font):
     for pitch_name, button in pitch_buttons.items():
@@ -585,6 +604,8 @@ if __name__ == "__main__":
 
         draw_home(screen)
         draw_strike(screen)
+        # 투구 궤적 그리기
+        draw_trajectory(screen, xs, ys, zs, pitch_index)
 
         # 구종 버튼 그리기
         draw_pitch_buttons(window, pitch_buttons, selected_pitch, font)
