@@ -302,6 +302,18 @@ def draw_strike(display):
         points.append((screen_x, screen_y))
     pygame.draw.polygon(display, (255, 255, 255), points, 2)
 
+    # 스트라이크 화면 좌표
+    left, top = points[0]
+    right, bottom = points[2]
+    # 스트라이크 분할
+    for i in range(1,3):
+        line_x = round(left+(right-left)*i/3)
+        line_y = round(top+(bottom-top)*i/3)
+        # 세로구분선
+        pygame.draw.line(display,(130,150,140), (line_x,top),(line_x,bottom),1)
+        # 가로구분선
+        pygame.draw.line(display, (130,150,140), (left, line_y), (right, line_y),1)
+
 
 # 4. Trajectory Results - 강의 궤적 결과 조회
 # LectureCode_05_Simulation & Optimization / lecture_05_simulation.ipynb, 셀 4
@@ -343,6 +355,31 @@ def perspective_projection(display,x,y,z):
     screen_radius = BALL_RADIUS * projection_scale
 
     return round(screen_x), round(screen_y), max(1, round(screen_radius))
+
+# 야구장 배경 그리기
+def draw_field(display):
+    width = display.get_width()
+    height = display.get_height()
+    # 하늘
+    display.fill((24,42,56))
+    # 잔디
+    pygame.draw.rect(
+        display, (41, 77, 58), (0, height//2,width,height-height//2)
+    )
+    # 투수에서 홈플레이트까지 흙 바닥 좌표
+    vertices = [
+        (0, -0.45,0), (0,0.45,0),(PITCH_DISTANCE+1, 1.3, 0),(PITCH_DISTANCE+1,-1.3,0)
+    ]
+    points=[]
+    for x,y,z in vertices:
+        screen_x,screen_y, screen_radius=perspective_projection(display,x,y,z)
+        points.append((screen_x,screen_y))
+
+    pygame.draw.polygon(display,(139,112,86),points)
+
+    # 투수 마운드
+    screen_x, screen_y, screen_radius=perspective_projection(display,0,0,0)
+    pygame.draw.ellipse(display,(162,134,105),(screen_x-52,screen_y-10,104,20))
 
 # 야구공 지나온 궤적 그리기!!!!
 def draw_trajectory(display, xs, ys, zs, pitch_index):
@@ -472,9 +509,12 @@ def draw_pitch_result(display, ts, xs, ys, zs, pitch_index, font):
         f"진행거리: {flight_distance:.2f} m"
     ]
 
+    # 결과 표시 배경
+    pygame.draw.rect(display,(18,26,32),(12,12,300,198), border_radius=8)
+
     for i, result_text in enumerate(results):
         text = font.render(result_text, True, (255,255,255))
-        display.blit(text, (20,20+i*36))
+        display.blit(text, (24,20+i*30))
 
 
 # 6. Pygame Interface / Main Loop
@@ -525,6 +565,8 @@ if __name__ == "__main__":
 
     # 버튼 폰트
     font = pygame.font.Font("fonts/NotoSansKR-VF.ttf", 28)
+    small_font = pygame.font.Font("fonts/NotoSansKR-VF.ttf", 18)
+
     # 구종 별 버튼 위치 설정
     pitch_buttons = {}
     for i, pitch_name in enumerate(PITCH_PRESETS):
@@ -553,6 +595,8 @@ if __name__ == "__main__":
         "1x": pygame.Rect(screen_width+20, 620, 115, 42),
         "0.25x": pygame.Rect(screen_width+145, 620, 115, 42)
     }
+
+    throw_button = pygame.Rect(screen_width+20, 690, panel_width-40, 48)
 
     # 아래 이벤트 처리 방식은 실습 원본 그대로. 
     # 현재는 마우스로 선을 그리는 예제이며 RPM 슬라이더가 아님. 수정 필요
@@ -604,6 +648,10 @@ if __name__ == "__main__":
                         if button.collidepoint(event.pos):
                             playback_speed = float(playback_name[:-1])
                             break
+                    if throw_button.collidepoint(event.pos):
+                        is_pitching = True
+                        elapsed_time = 0.0
+                        pitch_index = 0
 
             # 마우스 드래그
             elif event.type == MOUSEMOTION:
@@ -635,6 +683,7 @@ if __name__ == "__main__":
                 ts,xs,ys,zs = pitch_trajectory(selected_pitch, current_rpm, current_speed, current_method)
                 is_pitching = False
                 pitch_index = 0
+                elapsed_time = 0.0
 
         # 투구 진행
         if is_pitching:
@@ -649,17 +698,28 @@ if __name__ == "__main__":
                 is_pitching = False
 
         # 화면 초기화
-        window.fill((36,36,36))
+        window.fill((25,30,37))
         # 투구 화면 초기화
-        screen.fill(black)
+        draw_field(screen)
 
         draw_home(screen)
         draw_strike(screen)
         # 투구 궤적 그리기
         draw_trajectory(screen, xs, ys, zs, pitch_index)
 
+        # 조작 패널 제목
+        title = font.render("구종 시뮬레이터", True, white)
+        window.blit(title,(screen_width+20,20))
+        # 구종 선택 안내
+        text = small_font.render("구종선택", True, white)
+        window.blit(text,(screen_width+20, 60))
+
+        # 조작 방법 안내
+        text = small_font.render("1~5: 구종 선택 / ESC: 종료", True, white)
+        window.blit(text,(screen_width+20, 755))
+
         # 구종 버튼 그리기
-        draw_pitch_buttons(window, pitch_buttons, selected_pitch, font)
+        draw_pitch_buttons(window, pitch_buttons, selected_pitch, small_font)
 
         # rpm slider 그리기
         draw_rpm_slider(window, rpm_slider, current_rpm, font)
@@ -672,6 +732,9 @@ if __name__ == "__main__":
 
         # 재생 속도 선택 버튼
         draw_pitch_buttons(window, playback_buttons, f"{playback_speed:g}x", font)
+
+        # 투구 버튼 그리기
+        draw_pitch_buttons(window, {"투구(SPACE)": throw_button}, "투구(SPACE)",font)
         
         x = xs[pitch_index]
         y = ys[pitch_index]
@@ -685,7 +748,7 @@ if __name__ == "__main__":
             pygame.draw.circle(screen, white, (screen_x, screen_y), screen_radius)
 
         # 투구 결과 표시
-        draw_pitch_result(screen, ts, xs, ys, zs, pitch_index, font)
+        draw_pitch_result(screen, ts, xs, ys, zs, pitch_index, small_font)
         
         pygame.display.update()
         fps_clock.tick(FPS)
